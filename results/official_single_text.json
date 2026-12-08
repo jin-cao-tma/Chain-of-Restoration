@@ -1,0 +1,65 @@
+{
+ "args": {
+  "mode": "single_text",
+  "restorer": "./ckpts/onerestore_cdd-11.tar"
+ },
+ "per_type": {
+  "low": {
+   "psnr": 26.41,
+   "ssim": 0.8277,
+   "n": 200
+  },
+  "haze": {
+   "psnr": 32.88,
+   "ssim": 0.9912,
+   "n": 200
+  },
+  "rain": {
+   "psnr": 33.53,
+   "ssim": 0.9647,
+   "n": 200
+  },
+  "snow": {
+   "psnr": 34.64,
+   "ssim": 0.9751,
+   "n": 200
+  },
+  "low_haze": {
+   "psnr": 25.99,
+   "ssim": 0.83,
+   "n": 200
+  },
+  "low_rain": {
+   "psnr": 25.7,
+   "ssim": 0.8034,
+   "n": 200
+  },
+  "low_snow": {
+   "psnr": 25.46,
+   "ssim": 0.7973,
+   "n": 200
+  },
+  "haze_rain": {
+   "psnr": 30.37,
+   "ssim": 0.9604,
+   "n": 200
+  },
+  "haze_snow": {
+   "psnr": 30.61,
+   "ssim": 0.9672,
+   "n": 200
+  },
+  "low_haze_rain": {
+   "psnr": 25.02,
+   "ssim": 0.796,
+   "n": 200
+  },
+  "low_haze_snow": {
+   "psnr": 25.12,
+   "ssim": 0.797,
+   "n": 200
+  }
+ },
+ "mean_psnr": 28.702727272727273,
+ "mean_ssim": 0.8827272727272727
+}

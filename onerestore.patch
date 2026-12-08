@@ -1,0 +1,520 @@
+diff --git a/app.py b/app.py
+index a8525e8..1d7bd30 100644
+--- a/app.py
++++ b/app.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ 
+ import torch
+ import gradio as gr
+@@ -9,7 +10,7 @@ import os
+ from gradio_imageslider import ImageSlider
+ 
+ # Enforce CPU usage
+-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
++device = torch.device(_DEV)
+ 
+ embedder_model_path = "ckpts/embedder_model.tar"  # Update with actual path to embedder checkpoint
+ restorer_model_path = "ckpts/onerestore_cdd-11.tar"   # Update with actual path to restorer checkpoint
+@@ -34,9 +35,9 @@ def postprocess_image(tensor):
+ # Define the enhancement function
+ def enhance_image(image, degradation_type=None):
+     # Preprocess the image
+-    input_tensor = torch.Tensor((np.array(image)/255).transpose(2, 0, 1)).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-    lq_em = transform_resize(image).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-    lq_em = transform_resize(image).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
++    input_tensor = torch.Tensor((np.array(image)/255).transpose(2, 0, 1)).unsqueeze(0).to(_DEV)
++    lq_em = transform_resize(image).unsqueeze(0).to(_DEV)
++    lq_em = transform_resize(image).unsqueeze(0).to(_DEV)
+     
+     # Generate embedding
+     if degradation_type == "auto" or degradation_type is None:
+diff --git a/makedataset.py b/makedataset.py
+index 2c0c285..b8a7349 100644
+--- a/makedataset.py
++++ b/makedataset.py
+@@ -149,9 +149,33 @@ if __name__ == "__main__":
+     parser.add_argument("--data-name", type = str, default='dataset.h5', help="Data name")
+ 
+     parser.add_argument("--gt-name", type = str, default='clear', help="HQ name")
+-    parser.add_argument("--degradation-name", type = list, default=['low','haze','rain','snow',\
++    parser.add_argument("--degradation-name", type = lambda s: s.split(","), default=['low','haze','rain','snow',\
+     'low_haze','low_rain','low_snow','haze_rain','haze_snow','low_haze_rain','low_haze_snow'], help="LQ name")
+ 
+     args = parser.parse_args()
+     
+-    Train_data(args)
+\ No newline at end of file
++    Train_data(args)
++
++class FolderDataset(udata.Dataset if 'udata' in globals() else object):
++    """On-the-fly replacement for the h5 patch database: for each clear training image, stack [clear, deg_1..deg_k]
++    (same scene), take one random 256x256 crop with a random flip/rot augmentation; same tensor layout as Dataset."""
++    def __init__(self, root, degr, patch=256, gt='clear', repeat=1):
++        import torch as _t
++        self.root, self.degr, self.patch, self.gt, self.repeat = root, degr, patch, gt, repeat
++        self.files = sorted(os.listdir(f'{root}/{gt}'))
++
++    def __len__(self):
++        return len(self.files) * self.repeat
++
++    def __getitem__(self, i):
++        import torch as _t
++        f = self.files[i % len(self.files)]
++        imgs = [np.array(Image.open(f'{self.root}/{d}/{f}').convert('RGB'), dtype=np.float32) / 255. for d in [self.gt] + self.degr]
++        H, W = imgs[0].shape[:2]; p = self.patch
++        h = random.randint(0, H - p); w = random.randint(0, W - p)
++        st = np.stack([im[h:h + p, w:w + p] for im in imgs], 0).transpose(0, 3, 1, 2)  # n,c,p,p
++        k = random.randint(0, 7)
++        if k & 1: st = st[..., ::-1]
++        if k & 2: st = st[..., ::-1, :]
++        if k & 4: st = st.transpose(0, 1, 3, 2)
++        return _t.from_numpy(np.ascontiguousarray(st))
+diff --git a/model/Embedder.py b/model/Embedder.py
+index a380566..54ec081 100644
+--- a/model/Embedder.py
++++ b/model/Embedder.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import numpy as np
+ import torch, torchvision
+ import torch.nn as nn
+@@ -106,7 +107,7 @@ class Embedder(nn.Module):
+         self.type2idx = {self.type_name[i]: i for i in range(len(self.type_name))}
+         self.num_type = len(self.type_name)
+         train_type = [self.type2idx[type_i] for type_i in self.type_name]
+-        self.train_type = torch.LongTensor(train_type).to("cuda" if torch.cuda.is_available() else "cpu")
++        self.train_type = torch.LongTensor(train_type).to(_DEV)
+ 
+         wordemb, self.word_dim = \
+             initialize_wordembedding_matrix(self.wordembs, self.type_name)
+@@ -163,7 +164,7 @@ class Embedder(nn.Module):
+         pred = self.classifier(img, scene_weight)
+         pred = torch.max(pred, dim=1)[1]
+ 
+-        out_embedding = torch.zeros((bs,self.out_dim)).to("cuda" if torch.cuda.is_available() else "cpu")
++        out_embedding = torch.zeros((bs,self.out_dim)).to(_DEV)
+         for i in range(bs):
+             out_embedding[i,:] = scene_weight[pred[i],:]
+         num_type = self.train_type[pred]
+@@ -179,11 +180,11 @@ class Embedder(nn.Module):
+         scene_emb = self.embedder(self.train_type)
+         scene_weight = self.mlp(scene_emb)
+ 
+-        num_type = torch.zeros((bs)).to("cuda" if torch.cuda.is_available() else "cpu")
++        num_type = torch.zeros((bs)).to(_DEV)
+         for i in range(bs):
+             num_type[i] = self.type2idx[text[i]]
+ 
+-        out_embedding = torch.zeros((bs,self.out_dim)).to("cuda" if torch.cuda.is_available() else "cpu")
++        out_embedding = torch.zeros((bs,self.out_dim)).to(_DEV)
+         for i in range(bs):
+             out_embedding[i,:] = scene_weight[int(num_type[i]),:]
+         text_type = text
+@@ -200,7 +201,7 @@ class Embedder(nn.Module):
+ 
+         num_type = idx
+ 
+-        out_embedding = torch.zeros((bs,self.out_dim)).to("cuda" if torch.cuda.is_available() else "cpu")
++        out_embedding = torch.zeros((bs,self.out_dim)).to(_DEV)
+         for i in range(bs):
+             out_embedding[i,:] = scene_weight[int(num_type[i]),:]
+ 
+diff --git a/model/OneRestore.py b/model/OneRestore.py
+index 3983da9..9ea5443 100644
+--- a/model/OneRestore.py
++++ b/model/OneRestore.py
+@@ -9,6 +9,7 @@ Created on Sun Jun 20 16:14:37 2021
+ from __future__ import absolute_import
+ from __future__ import division
+ from __future__ import print_function
++from devsel import _DEV
+ from torchvision import transforms
+ import torch, math
+ import torch.nn as nn
+@@ -297,13 +298,13 @@ class TransformerBlock(nn.Module):
+ 		return x
+ 
+ if __name__ == '__main__':
+-	net = OneRestore().to("cuda" if torch.cuda.is_available() else "cpu")
+-	# x = torch.Tensor(np.random.random((2,3,256,256))).to("cuda" if torch.cuda.is_available() else "cpu")
+-	# query = torch.Tensor(np.random.random((2, 324))).to("cuda" if torch.cuda.is_available() else "cpu")
++	net = OneRestore().to(_DEV)
++	# x = torch.Tensor(np.random.random((2,3,256,256))).to(_DEV)
++	# query = torch.Tensor(np.random.random((2, 324))).to(_DEV)
+ 	# out = net(x, query)
+ 	# print(out.shape)
+-	input = torch.randn(1, 3, 512, 512).to("cuda" if torch.cuda.is_available() else "cpu")
+-	query = torch.Tensor(np.random.random((1, 324))).to("cuda" if torch.cuda.is_available() else "cpu")
++	input = torch.randn(1, 3, 512, 512).to(_DEV)
++	query = torch.Tensor(np.random.random((1, 324))).to(_DEV)
+ 	macs, _ = profile(net, inputs=(input, query))
+ 	total = sum([param.nelement() for param in net.parameters()])
+ 	print('Macs = ' + str(macs/1000**3) + 'G')
+diff --git a/model/loss.py b/model/loss.py
+index 36d1613..fab38a2 100644
+--- a/model/loss.py
++++ b/model/loss.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import torch
+ import torch.nn as nn
+ from torch.autograd import Variable
+@@ -170,7 +171,7 @@ class ContrastLoss(nn.Module):
+         super(ContrastLoss, self).__init__()
+         self.l1 = nn.L1Loss()
+         self.model = vgg16(weights = torchvision.models.VGG16_Weights.DEFAULT)
+-        self.model = self.model.features[:16].to("cuda" if torch.cuda.is_available() else "cpu")
++        self.model = self.model.features[:16].to(_DEV)
+         for param in self.model.parameters():
+             param.requires_grad = False
+         self.layer_name_mapping = {
+diff --git a/remove_optim.py b/remove_optim.py
+index cbf8e6e..d774e6c 100644
+--- a/remove_optim.py
++++ b/remove_optim.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import torch, argparse
+ from model.OneRestore import OneRestore
+ from model.Embedder import Embedder
+@@ -11,7 +12,7 @@ parser.add_argument("--output-file", type=str, default = './ckpts/onerestore_cdd
+ args = parser.parse_args()
+ 
+ if args.type == 'OneRestore':
+-    restorer = OneRestore().to("cuda" if torch.cuda.is_available() else "cpu")
++    restorer = OneRestore().to(_DEV)
+     restorer_info = torch.load(args.input_file, map_location='cuda:0')
+     weights_dict = {}
+     for k, v in restorer_info['state_dict'].items():
+@@ -23,7 +24,7 @@ elif args.type == 'Embedder':
+     combine_type = ['clear', 'low', 'haze', 'rain', 'snow',\
+                     'low_haze', 'low_rain', 'low_snow', 'haze_rain',\
+                         'haze_snow', 'low_haze_rain', 'low_haze_snow']
+-    embedder = Embedder(combine_type).to("cuda" if torch.cuda.is_available() else "cpu")
++    embedder = Embedder(combine_type).to(_DEV)
+     embedder_info = torch.load(args.input_file)
+     embedder.load_state_dict(embedder_info['state_dict'])
+     torch.save(embedder.state_dict(), args.output_file)
+diff --git a/test.py b/test.py
+index f356e78..7e7d43a 100644
+--- a/test.py
++++ b/test.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import os, time, argparse
+ from PIL import Image
+ import numpy as np
+@@ -16,7 +17,7 @@ transform_resize = transforms.Compose([
+ 
+ def main(args):
+ 
+-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
++    device = torch.device(_DEV)
+     #train
+     print('> Model Initialization...')
+ 
+@@ -31,8 +32,8 @@ def main(args):
+         lq = Image.open(f'{argspar.input}/{i}')
+ 
+         with torch.no_grad():
+-            lq_re = torch.Tensor((np.array(lq)/255).transpose(2, 0, 1)).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-            lq_em = transform_resize(lq).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
++            lq_re = torch.Tensor((np.array(lq)/255).transpose(2, 0, 1)).unsqueeze(0).to(_DEV)
++            lq_em = transform_resize(lq).unsqueeze(0).to(_DEV)
+ 
+             start_time = time.time()
+             
+diff --git a/train_Embedder.py b/train_Embedder.py
+index 1eaaa3d..33d919e 100644
+--- a/train_Embedder.py
++++ b/train_Embedder.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import argparse, os, torch, time
+ import torch.optim
+ 
+@@ -28,7 +29,7 @@ def train_embedding(cur_epoch, model, optimizer, trainloader, testloader, device
+         model.train()
+         for idx, batch in enumerate(trainloader):
+             for i in range(len(batch)):
+-                batch[i] = batch[i].to("cuda" if torch.cuda.is_available() else "cpu")
++                batch[i] = batch[i].to(_DEV)
+             time_start = time.time()
+             out = model(batch, 'train')
+             loss = out['loss_total']
+@@ -50,7 +51,7 @@ def train_embedding(cur_epoch, model, optimizer, trainloader, testloader, device
+         model.eval()
+         for idx, batch in enumerate(testloader):
+             for i in range(len(batch)):
+-                batch[i] = batch[i].to("cuda" if torch.cuda.is_available() else "cpu")
++                batch[i] = batch[i].to(_DEV)
+ 
+             time_start = time.time()
+             out = model(batch, 'train')
+@@ -97,7 +98,7 @@ if __name__ == "__main__":
+     args = parser.parse_args()
+ 
+     os.makedirs(args.check_dir,exist_ok=True)
+-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
++    device = torch.device(_DEV)
+ 
+     embedder, optimizer, cur_epoch, device = load_embedder_ckpt_with_optim(device, args)
+     trainloader, testloader = init_embedding_data(args, 'train')
+diff --git a/train_OneRestore_multi-gpu.py b/train_OneRestore_multi-gpu.py
+index 5452ca8..257de73 100644
+--- a/train_OneRestore_multi-gpu.py
++++ b/train_OneRestore_multi-gpu.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import os, time, torch, argparse
+ import torch.nn.functional as F
+ from torch.utils.data import DataLoader
+@@ -92,9 +93,9 @@ def test(args, restorer, embedder, device, epoch=-1):
+             lq = Image.open(f'{args.test_input}/{combine_type[i+1]}/{file_list[j]}')
+             restorer.eval()
+             with torch.no_grad():
+-                lq_re = torch.Tensor((np.array(lq)/255).transpose(2, 0, 1)).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-                lq_em = transform_resize(lq).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-                hq = torch.Tensor((np.array(hq)/255).transpose(2, 0, 1)).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
++                lq_re = torch.Tensor((np.array(lq)/255).transpose(2, 0, 1)).unsqueeze(0).to(_DEV)
++                lq_em = transform_resize(lq).unsqueeze(0).to(_DEV)
++                hq = torch.Tensor((np.array(hq)/255).transpose(2, 0, 1)).unsqueeze(0).to(_DEV)
+ 
+                 starttime = time.time()
+ 
+diff --git a/train_OneRestore_single-gpu.py b/train_OneRestore_single-gpu.py
+index 7282156..a04ad54 100644
+--- a/train_OneRestore_single-gpu.py
++++ b/train_OneRestore_single-gpu.py
+@@ -1,10 +1,11 @@
++from devsel import _DEV
+ import os, time, torch, argparse
+ import torch.nn.functional as F
+ from torch.utils.data import DataLoader
+ from torchvision.utils import save_image as imwrite
+ import numpy as np
+ from torchvision import transforms
+-from makedataset import Dataset
++from makedataset import Dataset, FolderDataset
+ from utils.utils import print_args, load_restore_ckpt_with_optim, load_embedder_ckpt, adjust_learning_rate, data_process, tensor_metric, load_excel, save_checkpoint
+ from model.loss import Total_loss
+ 
+@@ -17,7 +18,7 @@ transform_resize = transforms.Compose([
+ 
+ def main(args):
+     
+-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
++    device = torch.device(_DEV)
+ 
+     print('> Model Initialization...')
+ 
+@@ -26,7 +27,7 @@ def main(args):
+     loss = Total_loss(args)
+     
+     print('> Loading dataset...')
+-    data = Dataset(args.train_input)
++    data = FolderDataset(args.train_input, args.degr_type[1:], repeat=args.repeat) if os.path.isdir(args.train_input) else Dataset(args.train_input)
+     dataset = DataLoader(dataset=data, num_workers=args.num_works, batch_size=args.bs, shuffle=True)
+     
+     print('> Start training...')
+@@ -44,6 +45,7 @@ def train(restorer, embedder, optimizer, loss, cur_epoch, args, dataset, device)
+         restorer.train()
+ 
+         for i, data in enumerate(dataset,0):
++            if args.max_iters and i >= args.max_iters: break
+             pos, inp, neg = data_process(data, args, device)
+ 
+             text_embedding,_,_ = embedder(inp[1],'text_encoder')
+@@ -58,15 +60,15 @@ def train(restorer, embedder, optimizer, loss, cur_epoch, args, dataset, device)
+             psnr = tensor_metric(pos,out, 'PSNR', data_range=1)
+             ssim = tensor_metric(pos,out, 'SSIM', data_range=1)
+ 
+-            print("[epoch %d][%d/%d] lr :%f Floss: %.4f MSE: %.4f PSNR: %.4f SSIM: %.4f"%(epoch+1, i+1, \
+-                len(dataset), learnrate, total_loss.item(), mse, psnr, ssim))
++            if i % 200 == 0: print("[epoch %d][%d/%d] lr :%f Floss: %.4f MSE: %.4f PSNR: %.4f SSIM: %.4f"%(epoch+1, i+1, \
++                len(dataset), learnrate, total_loss.item(), mse, psnr, ssim), flush=True)
+             
+ 
+-        psnr_t1, ssim_t1, psnr_t2, ssim_t2 = test(args, restorer, embedder, device, epoch)
+-        metric.append([psnr_t1, ssim_t1, psnr_t2, ssim_t2])
+-        print("[epoch %d] Test images PSNR1: %.4f SSIM1: %.4f"%(epoch+1, psnr_t1,ssim_t1))
+-
+-        load_excel(metric)
++        if (epoch+1) % args.test_every == 0 or epoch+1 == args.epoch:
++            psnr_t1, ssim_t1, psnr_t2, ssim_t2 = test(args, restorer, embedder, device, epoch)
++        else:
++            psnr_t1 = ssim_t1 = psnr_t2 = ssim_t2 = 0.0
++        print("[epoch %d] Test images PSNR1: %.4f SSIM1: %.4f"%(epoch+1, psnr_t1,ssim_t1), flush=True)
+         save_checkpoint({'epoch': epoch + 1,'state_dict': restorer.state_dict(),'optimizer' : optimizer.state_dict()},\
+                         args.save_model_path, epoch+1, psnr_t1,ssim_t1,psnr_t2,ssim_t2)
+ 
+@@ -76,15 +78,15 @@ def test(args, restorer, embedder, device, epoch=-1):
+     os.makedirs(args.output,exist_ok=True)
+ 
+     for i in range(len(combine_type)-1):
+-        file_list =  os.listdir(f'{args.test_input}/{combine_type[i+1]}/')
++        file_list =  sorted(os.listdir(f'{args.test_input}/{combine_type[i+1]}/'))[:args.test_n]
+         for j in range(len(file_list)):
+             hq = Image.open(f'{args.test_input}/{combine_type[0]}/{file_list[j]}')
+             lq = Image.open(f'{args.test_input}/{combine_type[i+1]}/{file_list[j]}')
+             restorer.eval()
+             with torch.no_grad():
+-                lq_re = torch.Tensor((np.array(lq)/255).transpose(2, 0, 1)).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-                lq_em = transform_resize(lq).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
+-                hq = torch.Tensor((np.array(hq)/255).transpose(2, 0, 1)).unsqueeze(0).to("cuda" if torch.cuda.is_available() else "cpu")
++                lq_re = torch.Tensor((np.array(lq)/255).transpose(2, 0, 1)).unsqueeze(0).to(_DEV)
++                lq_em = transform_resize(lq).unsqueeze(0).to(_DEV)
++                hq = torch.Tensor((np.array(hq)/255).transpose(2, 0, 1)).unsqueeze(0).to(_DEV)
+ 
+                 starttime = time.time()
+ 
+@@ -99,16 +101,15 @@ def test(args, restorer, embedder, device, epoch=-1):
+                 
+                 endtime1 = time.time()
+ 
+-                imwrite(torch.cat((lq_re, out_1, out_2, hq), dim=3), args.output \
+-                    + file_list[j][:-4] + '_' + str(epoch) + '_' + combine_type[i+1] + '.png', range=(0, 1))
++                pass
+             psnr_1 += tensor_metric(hq, out_1, 'PSNR', data_range=1)
+             ssim_1 += tensor_metric(hq, out_1, 'SSIM', data_range=1)
+             psnr_2 += tensor_metric(hq, out_2, 'PSNR', data_range=1)
+             ssim_2 += tensor_metric(hq, out_2, 'SSIM', data_range=1)
+-            print('The ' + file_list[j][:-4] + ' Time:' + str(endtime1 - starttime) + 's.')
++            pass
+ 
+-    return psnr_1 / (len(file_list)*len(combine_type)), ssim_1 / (len(file_list)*len(combine_type)),\
+-        psnr_2 / (len(file_list)*len(combine_type)), ssim_2 / (len(file_list)*len(combine_type))
++    nn_=len(file_list)*(len(combine_type)-1)
++    return psnr_1/nn_, ssim_1/nn_, psnr_2/nn_, ssim_2/nn_
+ 
+ os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+ os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+@@ -127,12 +128,16 @@ if __name__ == '__main__':
+     parser.add_argument("--adjust-lr", type=int, default = 30, help = 'adjust learning rate')
+     parser.add_argument("--num-works", type=int, default = 4, help = 'number works')
+     parser.add_argument("--loss-weight", type=tuple, default = (0.6,0.3,0.1), help = 'loss weights')
+-    parser.add_argument("--degr-type", type=list, default = ['clear', 'low', 'haze', 'rain', 'snow',\
++    parser.add_argument("--degr-type", type=lambda s: s.split(","), default = ['clear', 'low', 'haze', 'rain', 'snow',\
+         'low_haze', 'low_rain', 'low_snow', 'haze_rain', 'haze_snow', 'low_haze_rain', 'low_haze_snow'], help = 'degradation type')
+     
+     parser.add_argument("--train-input", type=str, default = "./dataset.h5", help = 'train data')
+     parser.add_argument("--test-input", type=str, default = "./data/CDD-11_test", help = 'test path')
+     parser.add_argument("--output", type=str, default = "./result/", help = 'output path')
++    parser.add_argument("--test-every", type=int, default=10)
++    parser.add_argument("--repeat", type=int, default=1)
++    parser.add_argument("--max-iters", type=int, default=0)
++    parser.add_argument("--test-n", type=int, default=30)
+ 
+     argspar = parser.parse_args()
+ 
+diff --git a/utils/utils.py b/utils/utils.py
+index 6c3693c..2f482e4 100644
+--- a/utils/utils.py
++++ b/utils/utils.py
+@@ -1,3 +1,4 @@
++from devsel import _DEV
+ import numpy as np
+ import torch
+ import os
+@@ -15,7 +16,7 @@ def load_embedder_ckpt(device, freeze_model=False, ckpt_name=None,
+                                             'low_haze', 'low_rain', 'low_snow', 'haze_rain',\
+                                                     'haze_snow', 'low_haze_rain', 'low_haze_snow']):
+     if ckpt_name != None:
+-        if torch.cuda.is_available():
++        if False:
+             model_info = torch.load(ckpt_name)
+         else:
+             model_info = torch.load(ckpt_name, map_location=torch.device('cpu'))
+@@ -23,12 +24,12 @@ def load_embedder_ckpt(device, freeze_model=False, ckpt_name=None,
+         print('==> loading existing Embedder model:', ckpt_name)
+         model = Embedder(combine_type)
+         model.load_state_dict(model_info)
+-        model.to("cuda" if torch.cuda.is_available() else "cpu")
++        model.to(_DEV)
+ 
+     else:
+         print('==> Initialize Embedder model.')
+         model = Embedder(combine_type)
+-        model.to("cuda" if torch.cuda.is_available() else "cpu")
++        model.to(_DEV)
+ 
+     if freeze_model:
+         freeze(model)
+@@ -37,17 +38,17 @@ def load_embedder_ckpt(device, freeze_model=False, ckpt_name=None,
+ 
+ def load_restore_ckpt(device, freeze_model=False, ckpt_name=None):
+     if ckpt_name != None:
+-        if torch.cuda.is_available():
++        if False:
+             model_info = torch.load(ckpt_name)
+         else:
+             model_info = torch.load(ckpt_name, map_location=torch.device('cpu'))
+         print('==> loading existing OneRestore model:', ckpt_name)
+-        model = OneRestore().to("cuda" if torch.cuda.is_available() else "cpu")
++        model = OneRestore().to(_DEV)
+         model.load_state_dict(model_info)
+     else:
+         print('==> Initialize OneRestore model.')
+-        model = OneRestore().to("cuda" if torch.cuda.is_available() else "cpu")
+-        model = torch.nn.DataParallel(model).to("cuda" if torch.cuda.is_available() else "cpu")
++        model = OneRestore().to(_DEV)
++        model = torch.nn.DataParallel(model).to(_DEV)
+ 
+     if freeze_model:
+         freeze(model)
+@@ -58,13 +59,13 @@ def load_restore_ckpt(device, freeze_model=False, ckpt_name=None):
+ 
+ def load_restore_ckpt_with_optim(device, local_rank=None, freeze_model=False, ckpt_name=None, lr=None):
+     if ckpt_name != None:
+-        if torch.cuda.is_available():
++        if False:
+             model_info = torch.load(ckpt_name)
+         else:
+             model_info = torch.load(ckpt_name, map_location=torch.device('cpu'))
+ 
+         print('==> loading existing OneRestore model:', ckpt_name)
+-        model = OneRestore().to("cuda" if torch.cuda.is_available() else "cpu")
++        model = OneRestore().to(_DEV)
+         optimizer = torch.optim.Adam(model.parameters(), lr=lr) if lr != None else None
+         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=True) if local_rank != None else model
+ 
+@@ -81,9 +82,9 @@ def load_restore_ckpt_with_optim(device, local_rank=None, freeze_model=False, ck
+         cur_epoch = model_info['epoch']
+     else:
+         print('==> Initialize OneRestore model.')
+-        model = OneRestore().to("cuda" if torch.cuda.is_available() else "cpu")
++        model = OneRestore().to(_DEV)
+         optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+-        model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=True) if local_rank != None else torch.nn.DataParallel(model)
++        model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=True) if local_rank != None else model
+         cur_epoch = 0
+ 
+     if freeze_model:
+@@ -105,7 +106,7 @@ def load_embedder_ckpt_with_optim(device, args, combine_type = ['clear', 'low',
+     print('Training embedder seed:', seed)
+ 
+     # embedder model
+-    embedder = Embedder(combine_type).to("cuda" if torch.cuda.is_available() else "cpu")
++    embedder = Embedder(combine_type).to(_DEV)
+ 
+     if args.pre_weight == '':
+         optimizer = torch.optim.Adam(embedder.parameters(), lr=args.lr)
+@@ -176,7 +177,7 @@ def data_process(data, args, device):
+             else:
+                 neg_data[i,k,:,:,:] = data[i, j, :, :,:]
+                 k=k+1
+-    return pos_data.to("cuda" if torch.cuda.is_available() else "cpu"), [inp_data.to("cuda" if torch.cuda.is_available() else "cpu"), inp_class], neg_data.to("cuda" if torch.cuda.is_available() else "cpu")
++    return pos_data.to(_DEV), [inp_data.to(_DEV), inp_class], neg_data.to(_DEV)
+ 
+ def print_args(argspar):
+     print("\nParameter Print")
+@@ -204,7 +205,7 @@ def tensor_metric(img, imclean, model, data_range=1):
+         elif model == 'MSE':
+             SUM += compare_mse(imgclean[i, :, :, :], img_cpu[i, :, :, :])
+         elif model == 'SSIM':
+-            SUM += compare_ssim(imgclean[i, :, :, :], img_cpu[i, :, :, :], data_range=data_range, multichannel = True)
++            SUM += compare_ssim(imgclean[i, :, :, :], img_cpu[i, :, :, :], data_range=data_range, channel_axis=-1)
+             # due to the skimage vision problem, you can replace above line by
+             # SUM += compare_ssim(imgclean[i, :, :, :], img_cpu[i, :, :, :], data_range=data_range, channel_axis=-1)
+         else:

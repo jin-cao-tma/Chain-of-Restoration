@@ -1,0 +1,483 @@
+{
+ "low_haze": {
+  "oracle": {
+   "low>haze": 19.20859158842154,
+   "haze>low": 19.188423034013354
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 19.685186194227718,
+    "chains": [
+     [
+      "low>haze",
+      38
+     ],
+     [
+      "haze>low",
+      14
+     ],
+     [
+      "haze>low>haze",
+      3
+     ],
+     [
+      "low>haze>haze",
+      3
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 19.731212377383763,
+    "chains": [
+     [
+      "low>haze",
+      37
+     ],
+     [
+      "haze>low",
+      15
+     ],
+     [
+      "haze>low>haze",
+      3
+     ],
+     [
+      "low>haze>haze",
+      3
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 19.73163269646001,
+    "chains": [
+     [
+      "low>haze",
+      34
+     ],
+     [
+      "haze>low",
+      18
+     ],
+     [
+      "haze>low>haze",
+      4
+     ],
+     [
+      "low",
+      2
+     ]
+    ]
+   }
+  }
+ },
+ "low_rain": {
+  "oracle": {
+   "low>rain": 21.43163486015661,
+   "rain>low": 22.39713013527997
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 22.313889372780643,
+    "chains": [
+     [
+      "rain>low",
+      31
+     ],
+     [
+      "low>rain",
+      23
+     ],
+     [
+      "rain>low>rain",
+      4
+     ],
+     [
+      "low>rain>haze",
+      1
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 22.331505634877942,
+    "chains": [
+     [
+      "rain>low",
+      31
+     ],
+     [
+      "low>rain",
+      22
+     ],
+     [
+      "rain>low>rain",
+      4
+     ],
+     [
+      "low>rain>haze",
+      1
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 22.377581545671656,
+    "chains": [
+     [
+      "rain>low",
+      36
+     ],
+     [
+      "low>rain",
+      17
+     ],
+     [
+      "rain>low>rain",
+      4
+     ],
+     [
+      "low>rain>haze",
+      1
+     ]
+    ]
+   }
+  }
+ },
+ "low_snow": {
+  "oracle": {
+   "low>snow": 21.131923977364274,
+   "snow>low": 20.74604550757983
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 21.220258593992003,
+    "chains": [
+     [
+      "low>snow",
+      40
+     ],
+     [
+      "snow>low",
+      14
+     ],
+     [
+      "low>snow>rain",
+      2
+     ],
+     [
+      "low>snow>snow",
+      2
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 21.125924492872386,
+    "chains": [
+     [
+      "low>snow",
+      38
+     ],
+     [
+      "snow>low",
+      16
+     ],
+     [
+      "snow>low>haze",
+      2
+     ],
+     [
+      "low>snow>snow",
+      2
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 21.098204043321484,
+    "chains": [
+     [
+      "low>snow",
+      28
+     ],
+     [
+      "snow>low",
+      27
+     ],
+     [
+      "snow>low>haze",
+      3
+     ],
+     [
+      "low>snow>snow",
+      2
+     ]
+    ]
+   }
+  }
+ },
+ "haze_rain": {
+  "oracle": {
+   "haze>rain": 20.371193399483435,
+   "rain>haze": 25.576015546326477
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 23.802284442768276,
+    "chains": [
+     [
+      "rain>haze",
+      41
+     ],
+     [
+      "haze>rain",
+      19
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 23.802284442768276,
+    "chains": [
+     [
+      "rain>haze",
+      41
+     ],
+     [
+      "haze>rain",
+      19
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 23.802284442768276,
+    "chains": [
+     [
+      "rain>haze",
+      41
+     ],
+     [
+      "haze>rain",
+      19
+     ]
+    ]
+   }
+  }
+ },
+ "haze_snow": {
+  "oracle": {
+   "haze>snow": 25.93599038581526,
+   "snow>haze": 25.135167735142595
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 25.495093525105876,
+    "chains": [
+     [
+      "haze>snow",
+      39
+     ],
+     [
+      "snow>haze",
+      18
+     ],
+     [
+      "snow>haze>snow",
+      2
+     ],
+     [
+      "snow>haze>snow>snow>snow>snow",
+      1
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 25.495093525105876,
+    "chains": [
+     [
+      "haze>snow",
+      39
+     ],
+     [
+      "snow>haze",
+      18
+     ],
+     [
+      "snow>haze>snow",
+      2
+     ],
+     [
+      "snow>haze>snow>snow>snow>snow",
+      1
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 25.495093525105876,
+    "chains": [
+     [
+      "haze>snow",
+      39
+     ],
+     [
+      "snow>haze",
+      18
+     ],
+     [
+      "snow>haze>snow",
+      2
+     ],
+     [
+      "snow>haze>snow>snow>snow>snow",
+      1
+     ]
+    ]
+   }
+  }
+ },
+ "low_haze_rain": {
+  "oracle": {
+   "low>haze>rain": 18.3647724924264,
+   "low>rain>haze": 18.44371355043414,
+   "haze>low>rain": 17.771177357240493,
+   "haze>rain>low": 18.20624285749296,
+   "rain>low>haze": 18.619192809382923,
+   "rain>haze>low": 17.743066068372272
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 18.319923149419512,
+    "chains": [
+     [
+      "rain>low>haze",
+      16
+     ],
+     [
+      "rain>haze>low",
+      11
+     ],
+     [
+      "low>haze>rain",
+      7
+     ],
+     [
+      "low>haze",
+      5
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 18.031482210448793,
+    "chains": [
+     [
+      "rain>low>haze",
+      15
+     ],
+     [
+      "rain>haze>low",
+      13
+     ],
+     [
+      "low>haze>rain",
+      7
+     ],
+     [
+      "low>haze",
+      4
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 18.051487017222595,
+    "chains": [
+     [
+      "rain>low>haze",
+      16
+     ],
+     [
+      "rain>haze>low",
+      13
+     ],
+     [
+      "low>haze>rain",
+      6
+     ],
+     [
+      "low>haze",
+      4
+     ]
+    ]
+   }
+  }
+ },
+ "low_haze_snow": {
+  "oracle": {
+   "low>haze>snow": 17.84358749395438,
+   "low>snow>haze": 17.865445998651648,
+   "haze>low>snow": 18.334610716754863,
+   "haze>snow>low": 18.433147150691944,
+   "snow>low>haze": 17.72798152280035,
+   "snow>haze>low": 16.96191598818066
+  },
+  "policy": {
+   "-0.05": {
+    "psnr": 17.561020707030664,
+    "chains": [
+     [
+      "low>snow>haze",
+      16
+     ],
+     [
+      "snow>haze>low",
+      15
+     ],
+     [
+      "snow>low>haze",
+      7
+     ],
+     [
+      "low>haze>snow",
+      6
+     ]
+    ]
+   },
+   "-0.2": {
+    "psnr": 17.588391380674032,
+    "chains": [
+     [
+      "snow>haze>low",
+      15
+     ],
+     [
+      "low>snow>haze",
+      12
+     ],
+     [
+      "snow>low>haze",
+      10
+     ],
+     [
+      "low>haze>snow",
+      5
+     ]
+    ]
+   },
+   "-0.5": {
+    "psnr": 17.588394741530543,
+    "chains": [
+     [
+      "snow>haze>low",
+      15
+     ],
+     [
+      "snow>low>haze",
+      10
+     ],
+     [
+      "low>snow>haze",
+      9
+     ],
+     [
+      "haze>snow>low",
+      6
+     ]
+    ]
+   }
+  }
+ }
+}
